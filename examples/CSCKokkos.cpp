@@ -88,7 +88,7 @@ int main(int argc, char* argv[]) {
         auto a_start = A.get_starts();
         int total    = 0;
 
-        RUN({ printf("This matix is %ld x %ld \n", A.dim1(), A.dim2()); });
+        RUN({ printf("This matrix is %ld x %ld \n", A.dim1(), A.dim2()); });
 
         RUN({ printf("nnz : %ld \n", A.nnz()); });
 
