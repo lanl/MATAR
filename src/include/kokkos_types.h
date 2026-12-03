@@ -7765,7 +7765,7 @@ T* DRaggedRight2ArrayKokkos<T>::host_pointer() const {
 // Get the name of the view
 template <typename T>
 const std::string DRaggedRight2ArrayKokkos<T>::get_name() const{
-    return this_array_.label();
+    return this_array_.get_name();
 }
 
 template <typename T>
