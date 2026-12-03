@@ -119,6 +119,10 @@ if (KOKKOS)
   add_executable(annkokkos_compare ann_kokkos_compare.cpp)
   target_link_libraries(annkokkos_compare ${LINKING_LIBRARIES})
 
+
+  add_executable(test_ragged2 test_ragged2.cpp)
+  target_link_libraries(test_ragged2 ${LINKING_LIBRARIES})
+
   #add_executable(ompperftest ompperftest.cpp)
   #target_link_libraries(ompperftest ${LINKING_LIBRARIES})
 
@@ -133,6 +137,9 @@ if (KOKKOS)
 
   include_directories(pointcloud)
   add_subdirectory(pointcloud)
+
+
+
 
 
   if (Matar_ENABLE_TRILINOS)
