@@ -6583,7 +6583,7 @@ public:
 
 
     KOKKOS_INLINE_FUNCTION
-    DRaggedRight2ArrayKokkos& operator=(const DRaggedRight2ArrayKokkos& temp);
+    DRaggedRight2ArrayKokkos<T>& operator=(const DRaggedRight2ArrayKokkos<T>& temp);
 
     // GPU Method
     // Method that returns the 1D size
@@ -6804,7 +6804,7 @@ void DRaggedRight2ArrayKokkos<T>::update_device(){
 
 template <typename T>
 KOKKOS_INLINE_FUNCTION
-DRaggedRight2ArrayKokkos<T>& DRaggedRight2ArrayKokkos<T>::operator= (const DRaggedRight2ArrayKokkos& temp) {
+DRaggedRight2ArrayKokkos<T>& DRaggedRight2ArrayKokkos<T>::operator= (const DRaggedRight2ArrayKokkos<T>& temp) {
     
     // Do nothing if the assignment is of the form x = x
     if (this != &temp) {
