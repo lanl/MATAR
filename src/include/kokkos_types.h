@@ -38,6 +38,7 @@
  **********************************************************************************************/
 
 #include "host_types.h"
+#include "macros.h"
 
 #ifdef HAVE_KOKKOS
 #include <Kokkos_Core.hpp>
@@ -6533,6 +6534,303 @@ KOKKOS_INLINE_FUNCTION DRaggedRightArrayKokkos<T, Layout, ExecSpace, MemoryTrait
 ////////////////////////////////////////////////////////////////////////////////
 // End of DRaggedRightArrayKokkos
 ////////////////////////////////////////////////////////////////////////////////
+
+
+
+/*! \brief dual ragged right of ragged right data
+ *
+ */
+template <typename T>
+class DRaggedRight2ArrayKokkos {
+    
+private:
+    DCArrayKokkos <size_t> start_index_;
+    DCArrayKokkos <size_t> strides_j_;
+    DCArrayKokkos <size_t> strides_k_;
+    DCArrayKokkos <T> this_array_;
+
+    size_t length_;  // the length of the 1D array holding all the values
+    size_t dims_[1]; // only num rows can be saved as other dims vary in size
+public:
+
+    DRaggedRight2ArrayKokkos();
+    
+    DRaggedRight2ArrayKokkos(DCArrayKokkos <size_t> strides_j_inp, 
+                             DCArrayKokkos <size_t> strides_k_inp, 
+                             const std::string& tag_string = DEFAULTSTRINGARRAY);
+
+    // Named functor (not a lambda): ODR-safe under nvcc. Computes the exclusive
+    // prefix sum of block sizes into start_index, and the scan total is the length.
+    struct DRaggedRight2StartIndexFunctor {
+        DCArrayKokkos<size_t> strides_j;
+        DCArrayKokkos<size_t> strides_k;
+        DCArrayKokkos<size_t> start_index;
+
+        KOKKOS_INLINE_FUNCTION
+        void operator()(const size_t i, size_t& update, const bool final) const {
+            if (final && i == 0) {
+                start_index(0) = 0;
+            }
+            update += strides_j(i) * strides_k(i);
+            if (final) {
+                start_index(i + 1) = update;
+            }
+        } // end opperator
+
+        // remeber:
+        // for a row, the local index of the block is = k + j*strides_k_(i)
+        // block(j,k) = k + j*strides_k_(i)
+
+    }; // end functor
+
+
+    // Method to initialize arrays, it is called by the overloaded constructor
+    void initialize(const size_t num_rows, const std::string& tag_string);
+
+    // A method to return the number of columns in the block size, the j-dimension
+    KOKKOS_INLINE_FUNCTION
+    size_t stride_j(size_t i) const;
+
+    // A method to return the number of columns in the block size, the j-dimension
+    size_t stride_j_host(size_t i) const;
+
+    // A method to return the number of columns in the block size, the k-dimension
+    KOKKOS_INLINE_FUNCTION
+    size_t stride_k(size_t i) const;
+
+    // A method to return the number of columns in the block size, the k-dimension
+    size_t stride_k_host(size_t i) const;
+
+
+
+    KOKKOS_INLINE_FUNCTION
+    T& operator()(size_t i, size_t j, size_t k) const;
+
+
+    KOKKOS_INLINE_FUNCTION
+    DRaggedRight2ArrayKokkos<T>& operator=(const DRaggedRight2ArrayKokkos<T>& temp);
+
+    // GPU Method
+    // Method that returns the 1D size
+    KOKKOS_INLINE_FUNCTION
+    size_t size() const;
+
+    // Method to return the dimensions of the array
+    KOKKOS_INLINE_FUNCTION
+    size_t dims(size_t i) const;
+
+    // Methods returns the raw pointer (most likely GPU) of the Kokkos View
+    KOKKOS_INLINE_FUNCTION
+    T* device_pointer() const;
+
+    // Methods returns the raw pointer of the Kokkos View on host
+    T* host_pointer() const;
+
+    // set values
+    void set_values(T val);
+
+    // Get the name of the view
+    const std::string get_name() const;
+
+    // Method that update host view
+    void update_host();
+
+    // Method that update device view
+    void update_device();
+
+    // Deconstructor
+    KOKKOS_INLINE_FUNCTION
+    ~DRaggedRight2ArrayKokkos();
+}; // End of DRaggedRight2ArrayKokkos
+
+
+// default constructor
+template <typename T>
+DRaggedRight2ArrayKokkos<T>::DRaggedRight2ArrayKokkos(){
+    dims_[0] = 0;  // note: dims_[1] and greater are not fixed and thus are not stored in this array
+    length_ = 0;
+} // end constructor
+
+
+// overload constructor
+template <typename T>
+DRaggedRight2ArrayKokkos<T>::DRaggedRight2ArrayKokkos(
+                            DCArrayKokkos <size_t> strides_j_inp, 
+                            DCArrayKokkos <size_t> strides_k_inp, 
+                            const std::string& tag_string){
+    
+    // --------------------------------------------
+    // step 1: allocate stride arrays
+    //
+    const size_t num_rows = strides_j_inp.dims(0);
+    dims_[0] = num_rows;  // note: dims_[1] and greater are not fixed and thus are not stored in this array
+
+    
+    strides_j_ = strides_j_inp; // shallow copy data; no need to pre-allocate
+    strides_k_ = strides_k_inp; // shallow copy data; no need to pre-allocate
+
+    initialize(num_rows, tag_string);  // kernels, allocaitons, and setup live here
+
+} // end constructor
+
+
+// initialize
+template <typename T>
+void DRaggedRight2ArrayKokkos<T>::initialize(const size_t num_rows,
+                                             const std::string& tag_string) {
+
+    start_index_ = DCArrayKokkos <size_t>(num_rows+1, tag_string); // the start index in the 1D array storage for row i
+
+   // one scan: fills start_index_(0..num_rows) and returns the total length
+    size_t total = 0;
+    Kokkos::parallel_scan("DRaggedRight2_start_index",
+                          Kokkos::RangePolicy<>(0, num_rows),
+                          DRaggedRight2ArrayKokkos<T>::DRaggedRight2StartIndexFunctor{strides_j_, strides_k_, start_index_},
+                          total);
+    length_ = total;  // the scan-with-total overload fences, so total is ready
+
+    this_array_ = DCArrayKokkos<T>(length_, tag_string);
+
+    start_index_.update_host();
+
+} // end initialize
+
+
+// A method to return the size of the first dimension
+template <typename T>
+KOKKOS_INLINE_FUNCTION
+size_t DRaggedRight2ArrayKokkos<T>::dims(size_t i) const {
+    // Ensure that i is within bounds
+    assert(i == 0 && "i is greater than or equal to 1 in the DRaggedRight2ArrayKokkos class");
+    return dims_[i]; // only i=0 is valid!!!
+}
+
+
+// A method to return the number of columns in the block size, the j-dimension
+template <typename T>
+KOKKOS_INLINE_FUNCTION
+size_t DRaggedRight2ArrayKokkos<T>::stride_j(size_t i) const {
+    // Ensure that i is within bounds
+    assert(i < dims_[0] && "i is greater than num rows in the DRaggedRight2ArrayKokkos class");
+    return strides_j_(i);
+}
+
+// A method to return the number of columns in the block size, the j-dimension
+template <typename T>
+size_t DRaggedRight2ArrayKokkos<T>::stride_j_host(size_t i) const {
+    // Ensure that i is within bounds
+    assert(i < dims_[0] && "i is greater than num rows in the DRaggedRight2ArrayKokkos class");
+    return strides_j_.host(i);
+}
+
+
+// A method to return the number of columns in the block size, the k-dimension
+template <typename T>
+KOKKOS_INLINE_FUNCTION
+size_t DRaggedRight2ArrayKokkos<T>::stride_k(size_t i) const {
+    // Ensure that i is within bounds
+    assert(i < dims_[0] && "i is greater than num rows in the DRaggedRight2ArrayKokkos class");
+    return strides_k_(i);
+}
+
+// A method to return the number of columns in the block size, the k-dimension
+template <typename T>
+size_t DRaggedRight2ArrayKokkos<T>::stride_k_host(size_t i) const {
+    // Ensure that i is within bounds
+    assert(i < dims_[0] && "i is greater than num rows in the DRaggedRight2ArrayKokkos class");
+    return strides_k_.host(i);
+}
+
+
+// Overload operator() to access data as array(i,j,k)
+// where i=[0:N-1], j=[0:stride_j(i)], k=[0:stride_k(i)] are contiguous in memory 
+// accessed via pointer arithmetic from j's location
+template <typename T>
+KOKKOS_INLINE_FUNCTION
+T& DRaggedRight2ArrayKokkos<T>::operator()(size_t i, size_t j, size_t k) const {
+    
+    // asserts
+    assert(i < dims_[0] && "i is out of dims_[0] bounds in DRaggedRightArrayKokkos");  // die if >= dim0
+    assert(j < stride_j(i) && "j is out of stride_j bounds in DRaggedRightArrayKokkos");  // die if >= dim1
+    assert(k < stride_k(i) && "k is out of stride_k bounds in DRaggedRightArrayKokkos");  // die if >= dim2
+    
+    // Get the 1D array index start
+    const size_t start = start_index_(i);
+
+    // k is the fastest varying index, then j, and then i
+    const size_t index_1D = start + k + stride_k(i)*j;  // it's a CArray in this ragged row
+
+    return this_array_(index_1D);
+} // End operator()
+
+
+template <typename T>
+KOKKOS_INLINE_FUNCTION
+size_t DRaggedRight2ArrayKokkos<T>::size() const {
+    return length_;
+}
+
+template <typename T>
+KOKKOS_INLINE_FUNCTION
+T* DRaggedRight2ArrayKokkos<T>::device_pointer() const {
+    return this_array_.device_pointer();
+}
+
+template <typename T>
+T* DRaggedRight2ArrayKokkos<T>::host_pointer() const {
+    return this_array_.host_pointer();
+}
+
+// Get the name of the view
+template <typename T>
+const std::string DRaggedRight2ArrayKokkos<T>::get_name() const{
+    return this_array_.get_name();
+}
+
+template <typename T>
+void DRaggedRight2ArrayKokkos<T>::set_values(T val){
+    this_array_.set_values(val);
+}
+
+template <typename T>
+void DRaggedRight2ArrayKokkos<T>::update_host(){
+    return this_array_.update_host();
+}
+
+template <typename T>
+void DRaggedRight2ArrayKokkos<T>::update_device(){
+    return this_array_.update_device();
+}
+
+template <typename T>
+KOKKOS_INLINE_FUNCTION
+DRaggedRight2ArrayKokkos<T>& DRaggedRight2ArrayKokkos<T>::operator= (const DRaggedRight2ArrayKokkos<T>& temp) {
+    
+    // Do nothing if the assignment is of the form x = x
+    if (this != &temp) {
+        dims_[0] = temp.dims_[0];
+        length_ = temp.length_;
+
+        this_array_ = temp.this_array_; 
+        start_index_= temp.start_index_;
+        strides_j_  = temp.strides_j_;
+        strides_k_  = temp.strides_k_;
+    }
+    
+    return *this;
+}
+
+
+template <typename T>
+KOKKOS_INLINE_FUNCTION
+DRaggedRight2ArrayKokkos<T>::~DRaggedRight2ArrayKokkos(){}
+
+////////////////////////////////////////////////////////////////////////////////
+// End of DRaggedRight2ArrayKokkos
+////////////////////////////////////////////////////////////////////////////////
+
+
+
 
 /*! \brief Dynamic version of the CArrayKokkos type.
  *

@@ -56,6 +56,9 @@ if (MATAR_ENABLE_KOKKOS)
   add_executable(cramers_rule_test test_cramers_rule.cpp)
   target_link_libraries(cramers_rule_test ${LINKING_LIBRARIES})
 
+  add_executable(test_ragged2 test_ragged2.cpp)
+  target_link_libraries(test_ragged2 ${LINKING_LIBRARIES})
+
   add_subdirectory(pointcloud)
 
   add_executable(host_device_overlap host_device_overlap.cpp)
