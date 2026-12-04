@@ -7657,7 +7657,7 @@ void DRaggedRight2ArrayKokkos<T>::initialize(const size_t num_rows,
     size_t sum_lcl = 0;
     size_t this_length = 0;
     FOR_REDUCE_SUM_CLASS(i, 0, num_rows, sum_lcl, {
-         sum_lcl += strides_j_(i)*strides_k_(i); // using CLASS to get *this
+         sum_lcl += strides_j_(i)*strides_k_(i); // using _CLASS to get *this
     }, this_length);
     length_ = this_length;
 
@@ -7669,7 +7669,7 @@ void DRaggedRight2ArrayKokkos<T>::initialize(const size_t num_rows,
     // step 2: set the start indices to a block
     //
     RUN_CLASS({
-        start_index_(0) = 0;
+        start_index_(0) = 0; // using _CLASS to get *this
     });
 
     Kokkos::parallel_scan("start_index_scan",
