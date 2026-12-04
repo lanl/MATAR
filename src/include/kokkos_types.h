@@ -7556,7 +7556,8 @@ public:
                              DCArrayKokkos <size_t> strides_k_inp, 
                              const std::string& tag_string = DEFAULTSTRINGARRAY);
 
-
+    // Method to initialize
+    void initialize(const size_t num_rows, const std::string& tag_string);
 
     // A method to return the number of columns in the block size, the j-dimension
     KOKKOS_INLINE_FUNCTION
@@ -7639,13 +7640,24 @@ DRaggedRight2ArrayKokkos<T>::DRaggedRight2ArrayKokkos(
     
     strides_j_ = strides_j_inp; // shallow copy data; no need to pre-allocate
     strides_k_ = strides_k_inp; // shallow copy data; no need to pre-allocate
+
+    initialize(num_rows, tag_string);  // kernels, allocaitons, and setup live here
+
+} // end constructor
+
+
+// initialize
+template <typename T>
+void DRaggedRight2ArrayKokkos<T>::initialize(const size_t num_rows,
+                                             const std::string& tag_string) {
+
     start_index_ = DCArrayKokkos <size_t>(num_rows+1, tag_string); // the start index in the 1D array storage for row i
 
     // remember: each memory block = strides_j(i)*strides_k(i)
     size_t sum_lcl = 0;
     size_t this_length = 0;
-    FOR_REDUCE_SUM(i, 0, num_rows, sum_lcl, {
-         sum_lcl += strides_j_inp(i)*strides_k_inp(i); // using the _inp arrays means no *this
+    FOR_REDUCE_SUM_CLASS(i, 0, num_rows, sum_lcl, {
+         sum_lcl += strides_j_(i)*strides_k_(i); // using CLASS to get *this
     }, this_length);
     length_ = this_length;
 
@@ -7677,7 +7689,7 @@ DRaggedRight2ArrayKokkos<T>::DRaggedRight2ArrayKokkos(
     // for a row, the local index of the block is = k + j*strides_k_(i)
     // block(j,k) = k + j*strides_k_(i)
 
-} // end constructor
+} // end initialize
 
 
 // A method to return the size of the first dimension
