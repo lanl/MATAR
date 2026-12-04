@@ -7668,7 +7668,7 @@ void DRaggedRight2ArrayKokkos<T>::initialize(const size_t num_rows,
     // --------------------------------------------
     // step 2: set the start indices to a block
     //
-    RUN({
+    RUN_CLASS({
         start_index_(0) = 0;
     });
 
