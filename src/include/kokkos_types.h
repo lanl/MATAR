@@ -6559,7 +6559,32 @@ public:
                              DCArrayKokkos <size_t> strides_k_inp, 
                              const std::string& tag_string = DEFAULTSTRINGARRAY);
 
-    // Method to initialize
+    // Named functor (not a lambda): ODR-safe under nvcc. Computes the exclusive
+    // prefix sum of block sizes into start_index, and the scan total is the length.
+    struct DRaggedRight2StartIndexFunctor {
+        DCArrayKokkos<size_t> strides_j;
+        DCArrayKokkos<size_t> strides_k;
+        DCArrayKokkos<size_t> start_index;
+
+        KOKKOS_INLINE_FUNCTION
+        void operator()(const size_t i, size_t& update, const bool final) const {
+            if (final && i == 0) {
+                start_index(0) = 0;
+            }
+            update += strides_j(i) * strides_k(i);
+            if (final) {
+                start_index(i + 1) = update;
+            }
+        } // end opperator
+
+        // remeber:
+        // for a row, the local index of the block is = k + j*strides_k_(i)
+        // block(j,k) = k + j*strides_k_(i)
+
+    }; // end functor
+
+
+    // Method to initialize arrays, it is called by the overloaded constructor
     void initialize(const size_t num_rows, const std::string& tag_string);
 
     // A method to return the number of columns in the block size, the j-dimension
@@ -6656,47 +6681,24 @@ void DRaggedRight2ArrayKokkos<T>::initialize(const size_t num_rows,
 
     start_index_ = DCArrayKokkos <size_t>(num_rows+1, tag_string); // the start index in the 1D array storage for row i
 
-    // remember: each memory block = strides_j(i)*strides_k(i)
-    size_t sum_lcl = 0;
-    size_t this_length = 0;
-    FOR_REDUCE_SUM_CLASS(i, 0, num_rows, sum_lcl, {
-         sum_lcl += strides_j_(i)*strides_k_(i); // using _CLASS to get *this
-    }, this_length);
-    length_ = this_length;
+   // one scan: fills start_index_(0..num_rows) and returns the total length
+    size_t total = 0;
+    Kokkos::parallel_scan("DRaggedRight2_start_index",
+                          Kokkos::RangePolicy<>(0, num_rows),
+                          DRaggedRight2ArrayKokkos<T>::DRaggedRight2StartIndexFunctor{strides_j_, strides_k_, start_index_},
+                          total);
+    length_ = total;  // the scan-with-total overload fences, so total is ready
 
-    // the required memory for values is size length_
     this_array_ = DCArrayKokkos<T>(length_, tag_string);
 
-
-    // --------------------------------------------
-    // step 2: set the start indices to a block
-    //
-    RUN_CLASS({
-        start_index_(0) = 0; // using _CLASS to get *this
-    });
-
-    Kokkos::parallel_scan("start_index_scan",
-    Kokkos::RangePolicy<>(0, num_rows),
-    KOKKOS_CLASS_LAMBDA(const size_t i, size_t& num_values, const bool final) {
-        // Add this element's contribution (makes `num_values` an inclusive sum)
-        num_values += strides_j_(i)*strides_k_(i);
-
-        // Only write results during the final pass
-        if (final) {
-            start_index_(i + 1) = num_values;
-        }
-    });
-    Kokkos::fence();
     start_index_.update_host();
-
-    // for a row, the local index of the block is = k + j*strides_k_(i)
-    // block(j,k) = k + j*strides_k_(i)
 
 } // end initialize
 
 
 // A method to return the size of the first dimension
 template <typename T>
+KOKKOS_INLINE_FUNCTION
 size_t DRaggedRight2ArrayKokkos<T>::dims(size_t i) const {
     // Ensure that i is within bounds
     assert(i == 0 && "i is greater than or equal to 1 in the DRaggedRight2ArrayKokkos class");
@@ -6706,6 +6708,7 @@ size_t DRaggedRight2ArrayKokkos<T>::dims(size_t i) const {
 
 // A method to return the number of columns in the block size, the j-dimension
 template <typename T>
+KOKKOS_INLINE_FUNCTION
 size_t DRaggedRight2ArrayKokkos<T>::stride_j(size_t i) const {
     // Ensure that i is within bounds
     assert(i < dims_[0] && "i is greater than num rows in the DRaggedRight2ArrayKokkos class");
@@ -6723,6 +6726,7 @@ size_t DRaggedRight2ArrayKokkos<T>::stride_j_host(size_t i) const {
 
 // A method to return the number of columns in the block size, the k-dimension
 template <typename T>
+KOKKOS_INLINE_FUNCTION
 size_t DRaggedRight2ArrayKokkos<T>::stride_k(size_t i) const {
     // Ensure that i is within bounds
     assert(i < dims_[0] && "i is greater than num rows in the DRaggedRight2ArrayKokkos class");
