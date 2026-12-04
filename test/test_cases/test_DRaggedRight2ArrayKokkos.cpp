@@ -304,11 +304,11 @@ TEST_F(DRaggedRight2Test, GetName)
 // ---------------------------------------------------------------------------
 // main: Kokkos must be initialized before and finalized after all tests
 // ---------------------------------------------------------------------------
-int main(int argc, char** argv)
-{
-    Kokkos::initialize(argc, argv);
-    ::testing::InitGoogleTest(&argc, argv);
-    int result = RUN_ALL_TESTS();
-    Kokkos::finalize();
-    return result;
-}
+//int main(int argc, char** argv)
+//{
+//    Kokkos::initialize(argc, argv);
+//    ::testing::InitGoogleTest(&argc, argv);
+//    int result = RUN_ALL_TESTS();
+//    Kokkos::finalize();
+//    return result;
+//}

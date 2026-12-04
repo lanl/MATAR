@@ -38,6 +38,7 @@
  **********************************************************************************************/
 
 #include "host_types.h"
+#include "macros.h"
 
 #ifdef HAVE_KOKKOS
 #include <Kokkos_Core.hpp>
