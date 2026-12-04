@@ -6785,11 +6785,7 @@ const std::string DRaggedRight2ArrayKokkos<T>::get_name() const{
 
 template <typename T>
 void DRaggedRight2ArrayKokkos<T>::set_values(T val){
-
-    Kokkos::parallel_for("SetValues_DRaggedRight2ArrayKokkos", length_, KOKKOS_CLASS_LAMBDA(const int i) {
-        this_array_(i) = val;
-    });
-   
+    this_array_.set_values(val);
 }
 
 template <typename T>
