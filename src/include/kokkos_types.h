@@ -6566,6 +6566,12 @@ public:
         DCArrayKokkos<size_t> strides_k;
         DCArrayKokkos<size_t> start_index;
 
+        // constructor 
+        DRaggedRight2StartIndexFunctor(const DCArrayKokkos<size_t>& sj,
+                                       const DCArrayKokkos<size_t>& sk,
+                                       const DCArrayKokkos<size_t>& si)
+        : strides_j(sj), strides_k(sk), start_index(si) {}
+
         KOKKOS_INLINE_FUNCTION
         void operator()(const size_t i, size_t& update, const bool final) const {
             if (final && i == 0) {
